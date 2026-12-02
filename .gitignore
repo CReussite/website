@@ -39,6 +39,9 @@ RECETTE.md
 SPEC-METIER.md
 lance_site.py
 
+# Artefacts graphify (graphe de connaissances généré localement)
+graphify-out/
+
 # MCP config (contient potentiellement des tokens — ne pas commiter)
 .mcp.json
 
