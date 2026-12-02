@@ -164,7 +164,10 @@ router.get('/invoice/:invoiceNumber', requireAdminKey, async (req, res) => {
         items:           cpItems,
         invoiceDate:     new Date(cpInvoice.created_at),
         paymentDate:     fmtDate(cpInvoice.payment_date || ''),
-        paymentMethod:   'À payer',
+        // Facture soldée → vrai moyen de paiement (badge « Payé » + ligne de
+        // paiement). Sinon « À payer » (badge orange + RIB). Sans ça, une
+        // facture acquittée ressortait en « À payer » avec le tampon ACQUITTÉE.
+        paymentMethod:   isPaid ? (cpInvoice.payment_method || '—') : 'À payer',
         rib:             cpInvoice.rib || {},
         acquittedDate:   showStamp ? fmtDate(cpInvoice.payment_date || '') : null,
         acquittedMethod: showStamp ? (cpInvoice.payment_method || '') : null,
