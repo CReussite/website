@@ -1647,7 +1647,8 @@ footer a:hover { color: var(--quicksand); }
   /* Nav */
   .nav-burger { display: flex; }
   .nav-tools { gap: 10px; }
-  .nav-extract-btn { display: none; }
+  /* Visible sur mobile : c'est le CTA principal pour le trafic TikTok */
+  .nav-extract-btn { padding: 6px 11px; font-size: 0.76rem; }
 
   .nav-links {
     display: none;
