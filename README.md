@@ -274,6 +274,16 @@ Faux positif assumé : `git commit --no-verify`.
 
 ---
 
+## Mesure d'audience (Umami, sans cookie)
+
+La mesure d'audience passe par **Umami** (offre Cloud Hobby gratuite, région EU), en mode **cookieless** : aucun cookie déposé, donc exemptée de consentement CNIL et sans bandeau. Google Tag Manager / Analytics a été entièrement retiré.
+
+- **`docs/js/analytics.js`** : point d'intégration unique, chargé sur toutes les pages via `<script defer src="/js/analytics.js">`. Contient le `WEBSITE_ID` Umami. Si vide, aucune mesure n'est effectuée (aucun cookie, aucune requête).
+- Un **shim `dataLayer.push`** traduit les événements existants vers `umami.track`, nom du produit inclus : `generate_lead` (extrait gratuit, cours particuliers), `begin_checkout` (pages produit), `purchase` (success.html). Les scripts d'événements n'ont pas été modifiés.
+- Tableau de bord : <https://cloud.umami.is> (compte `creussite2026@gmail.com`).
+
+---
+
 ## Déploiement
 
 Tout push sur `main` déclenche automatiquement :
