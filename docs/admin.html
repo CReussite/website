@@ -491,7 +491,7 @@
       <!-- ── Navigation onglets ── -->
       <nav class="admin-tabs">
         <button class="admin-tab active" onclick="switchTab('resume')">📊 Résumé</button>
-        <button class="admin-tab" onclick="switchTab('factures-cp')">📄 Factures CP</button>
+        <button class="admin-tab" onclick="switchTab('factures-cp')">📄 Factures</button>
         <button class="admin-tab" onclick="switchTab('recettes')">📒 Livre de recettes</button>
         <button class="admin-tab" onclick="switchTab('commandes')">🛒 Commandes</button>
         <button class="admin-tab" onclick="switchTab('promo')">🎁 Promos</button>
@@ -564,7 +564,7 @@
       <!-- ─── Factures cours particuliers ─── -->
       <div class="table-card" style="margin-bottom:20px;">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:20px 24px 0;flex-wrap:wrap;gap:10px;">
-          <h2 class="section-title">Factures cours particuliers</h2>
+          <h2 class="section-title">Factures</h2>
           <div style="display:flex;gap:10px;flex-wrap:wrap;">
             <a href="https://manage.stancer.com/fr/envoyer-un-lien-de-paiement" target="_blank" rel="noopener noreferrer" title="Ouvre directement le formulaire Stancer « Envoyer un lien de paiement » (montant, email, description)" style="font-size:.8rem;padding:6px 14px;background:#fff;color:#112250;border:1px solid #112250;border-radius:8px;text-decoration:none;font-weight:600;">💳 Lien de paiement Stancer</a>
             <a href="/facture-cp.html" target="_blank" style="font-size:.8rem;padding:6px 14px;background:#112250;color:#fff;border-radius:8px;text-decoration:none;font-weight:600;">+ Nouvelle facture</a>
@@ -1772,33 +1772,56 @@
         if (!tbody) return;
         try {
           const year = document.getElementById('year-filter') ? document.getElementById('year-filter').value : '';
-          const url = BACKEND + '/api/admin/cp-invoices?key=' + encodeURIComponent(adminKey) + (year ? '&year=' + year : '');
-          const res = await fetch(url);
-          const invoices = await res.json();
-          if (!invoices.length) {
-            tbody.innerHTML = '<tr><td colspan="6" class="table-empty">Aucune facture CP.</td></tr>';
+          const yq = year ? '&year=' + year : '';
+          // Factures cours particuliers (cp_invoices) + factures ebook (orders).
+          const [cpRes, ordRes] = await Promise.all([
+            fetch(BACKEND + '/api/admin/cp-invoices?key=' + encodeURIComponent(adminKey) + yq),
+            fetch(BACKEND + '/api/admin/orders?key=' + encodeURIComponent(adminKey) + yq)
+          ]);
+          const cp     = cpRes.ok  ? await cpRes.json()  : [];
+          const orders = ordRes.ok ? await ordRes.json() : [];
+
+          const rows = [];
+          (Array.isArray(cp) ? cp : []).forEach(function(inv) {
+            const isAr = inv.payment_method === 'À payer' || (Array.isArray(inv.items) && inv.items.some(function(i){ return i.status === 'a_payer'; }));
+            rows.push({ num: inv.invoice_number, created_at: inv.created_at, client: inv.customer_name || '—', amount: inv.amount || 0, nature: 'cours', isAr: isAr });
+          });
+          (Array.isArray(orders) ? orders : []).forEach(function(o) {
+            rows.push({ num: o.invoice_number, created_at: o.created_at, client: o.email || '—', amount: o.amount || 0, nature: 'ebook', isAr: false });
+          });
+
+          if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="7" class="table-empty">Aucune facture.</td></tr>';
             return;
           }
-          tbody.innerHTML = invoices.map(function(inv) {
-            const isAr = inv.payment_method === 'À payer' || (Array.isArray(inv.items) && inv.items.some(function(i){ return i.status === 'a_payer'; }));
-            const badge = isAr
+
+          rows.sort(function(a, b) { return new Date(b.created_at) - new Date(a.created_at); });
+
+          tbody.innerHTML = rows.map(function(r) {
+            const statusBadge = r.isAr
               ? '<span style="background:#FEF3C7;color:#B45309;padding:2px 8px;border-radius:12px;font-size:.75rem;font-weight:600;">À régler</span>'
               : '<span style="background:#D1FAE5;color:#065F46;padding:2px 8px;border-radius:12px;font-size:.75rem;font-weight:600;">Acquittée</span>';
-            const date = new Date(inv.created_at).toLocaleDateString('fr-FR');
-            const total = ((inv.amount || 0) / 100).toLocaleString('fr-FR', {minimumFractionDigits:2}) + ' €';
+            const natureBadge = r.nature === 'ebook'
+              ? '<span style="background:#EEF2FF;color:#3730A3;padding:2px 8px;border-radius:12px;font-size:.72rem;font-weight:600;">Ebook</span>'
+              : '<span style="background:#F3F4F6;color:#374151;padding:2px 8px;border-radius:12px;font-size:.72rem;font-weight:600;">Cours</span>';
+            const date  = new Date(r.created_at).toLocaleDateString('fr-FR');
+            const total = (r.amount / 100).toLocaleString('fr-FR', {minimumFractionDigits:2}) + ' €';
+            // Les factures ebook sont payées et immuables : seule l'action « Voir ».
+            let actions = '<button onclick="viewCpInvoice(\'' + r.num + '\')" style="margin-right:6px;padding:4px 10px;border:1px solid #112250;border-radius:6px;background:#fff;color:#112250;cursor:pointer;font-size:.8rem;">Voir</button>';
+            if (r.nature === 'cours') {
+              actions += '<button onclick="deleteCpInvoice(\'' + r.num + '\')" style="padding:4px 10px;border:1px solid #fca5a5;border-radius:6px;background:#fff;color:#ef4444;cursor:pointer;font-size:.8rem;">Supprimer</button>';
+            }
+            const lastCol = (r.nature === 'cours' && r.isAr)
+              ? '<button onclick="markCpPaid(\'' + r.num + '\')" style="padding:4px 12px;border:1px solid #059669;border-radius:6px;background:#fff;color:#059669;cursor:pointer;font-size:.8rem;font-weight:600;">Marquer payé</button>'
+              : '';
             return '<tr>' +
-              '<td><strong>' + inv.invoice_number + '</strong></td>' +
+              '<td><strong>' + r.num + '</strong></td>' +
               '<td>' + date + '</td>' +
-              '<td>' + (inv.customer_name || '—') + '</td>' +
+              '<td>' + r.client + '</td>' +
               '<td>' + total + '</td>' +
-              '<td>' + badge + '</td>' +
-              '<td style="white-space:nowrap;padding-right:8px;">' +
-                '<button onclick="viewCpInvoice(\'' + inv.invoice_number + '\')" style="margin-right:6px;padding:4px 10px;border:1px solid #112250;border-radius:6px;background:#fff;color:#112250;cursor:pointer;font-size:.8rem;">Voir</button>' +
-                '<button onclick="deleteCpInvoice(\'' + inv.invoice_number + '\')" style="padding:4px 10px;border:1px solid #fca5a5;border-radius:6px;background:#fff;color:#ef4444;cursor:pointer;font-size:.8rem;">Supprimer</button>' +
-              '</td>' +
-              '<td style="white-space:nowrap;padding-right:8px;">' +
-                (isAr ? '<button onclick="markCpPaid(\'' + inv.invoice_number + '\')" style="padding:4px 12px;border:1px solid #059669;border-radius:6px;background:#fff;color:#059669;cursor:pointer;font-size:.8rem;font-weight:600;">Marquer payé</button>' : '') +
-              '</td>' +
+              '<td style="white-space:nowrap;">' + natureBadge + ' ' + statusBadge + '</td>' +
+              '<td style="white-space:nowrap;padding-right:8px;">' + actions + '</td>' +
+              '<td style="white-space:nowrap;padding-right:8px;">' + lastCol + '</td>' +
             '</tr>';
           }).join('');
         } catch (e) {
