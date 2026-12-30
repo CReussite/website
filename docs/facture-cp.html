@@ -519,10 +519,27 @@
           payment_method: isAr ? 'À payer' : (r.payMethod || ''),
         }));
 
-    const remiseOn  = document.getElementById('f-remise').checked;
+    const remiseOn  = !pack && document.getElementById('f-remise').checked;
     const remiseAmt = remiseOn ? (parseFloat(document.getElementById('f-ramt').value)||0) : 0;
     const subtotal  = backendItems.reduce((s,i) => s + i.total, 0);
     const total     = Math.max(0, subtotal - remiseAmt);
+
+    // La remise doit être persistée comme une LIGNE d'item à tarif négatif, sinon
+    // le total stocké (somme des items) et le PDF régénéré au re-téléchargement
+    // l'oublient (le générateur backend détecte la remise via hourly_rate < 0).
+    if (remiseOn && remiseAmt > 0) {
+      const remiseLbl = document.getElementById('f-rlbl').value || 'Remise';
+      backendItems.push({
+        nature:         remiseLbl,
+        date:           '',
+        hours:          1,
+        hourly_rate:    -remiseAmt,
+        total:          -remiseAmt,
+        status:         isAr ? 'a_payer' : 'paid',
+        payment_date:   '',
+        payment_method: isAr ? 'À payer' : (backendItems[0]?.payment_method || ''),
+      });
+    }
 
     const payload = {
       invoiceNumber:   document.getElementById('f-num').value || '',
