@@ -160,13 +160,35 @@ async function getAdminStats({ year } = {}) {
   }
 
   const uniqueEmails = new Set();
-  let totalRevenue = 0;
+  let ebookRevenue = 0;
   let sentOrders = 0;
 
   for (const order of data) {
-    totalRevenue += Number(order.amount || 0);
+    ebookRevenue += Number(order.amount || 0);
     if (order.email) uniqueEmails.add(String(order.email).trim().toLowerCase());
     if (order.email_sent) sentOrders += 1;
+  }
+
+  // Encaissements cours particuliers : seulement les factures acquittées
+  // (on exclut les factures « à régler », pas encore encaissées).
+  let cpQuery = supabase
+    .from('cp_invoices')
+    .select('amount, payment_method, items, invoice_number');
+  if (year) cpQuery = cpQuery.like('invoice_number', `CRE-${year}-%`);
+  const { data: cpInvoices, error: cpError } = await cpQuery;
+  if (cpError && cpError.code !== 'PGRST205') {
+    throw new Error(`DB getAdminStats cp failed: ${cpError.message}`);
+  }
+
+  let cpRevenue = 0;
+  let cpPaidCount = 0;
+  for (const cp of cpInvoices || []) {
+    const isAr = cp.payment_method === 'À payer'
+      || (Array.isArray(cp.items) && cp.items.some((i) => i.status === 'a_payer'));
+    if (!isAr) {
+      cpRevenue += Number(cp.amount || 0);
+      cpPaidCount += 1;
+    }
   }
 
   const uniqueExtractEmails = new Set();
@@ -176,7 +198,11 @@ async function getAdminStats({ year } = {}) {
 
   return {
     total_orders: data.length,
-    total_revenue: totalRevenue,
+    // Chiffre d'affaires = encaissements ebooks + cours particuliers acquittés
+    total_revenue: ebookRevenue + cpRevenue,
+    ebook_revenue: ebookRevenue,
+    cp_revenue: cpRevenue,
+    cp_paid_count: cpPaidCount,
     unique_emails: uniqueEmails.size,
     sent_orders: sentOrders,
     pending_orders: data.length - sentOrders,
